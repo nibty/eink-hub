@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 import { schema } from '../db/index.js';
 import type { DisplayOptions, Frame } from '../db/schema.js';
 import { prepareCollection } from './collections.js';
@@ -33,9 +33,32 @@ export interface PullResult {
 /** The pull each Canvas is being answered, so the next one waits for it. */
 const pulling = new Map<number, Promise<unknown>>();
 
+/** The last picture handed to each Canvas, what it showed before, and until when it can have it again. */
+const handed = new Map<number, { historyId: number; rendered: Rendered; imageId: number; before: string | null; until: number }>();
+/** Room for a few tries. Not more: a Canvas that keeps failing would empty its battery. */
+const RETRY_MS = 5 * 60_000;
+
+/**
+ * The last picture again, for a Canvas that asks again without having confirmed it. Its change was
+ * done when the picture was handed out, so one failed download would cost it the whole period.
+ */
+function handAgain(ctx: Ctx, frame: Frame, req: PullRequest, now: Date) {
+  const last = handed.get(frame.id);
+  if (!last || now.getTime() > last.until) return;
+  // Something else was put on it since (a photo sent by hand, the welcome picture).
+  if (frame.currentRender !== last.before && frame.currentRender !== last.rendered.hash) return;
+  // The same row, so it stays one picture in the history. None: it was confirmed.
+  const unconfirmed = or(isNull(schema.history.success), eq(schema.history.success, false));
+  const row = ctx.db.update(schema.history).set({ pullId: req.pullId, success: null }).where(and(eq(schema.history.id, last.historyId), unconfirmed)).returning().get();
+  if (!row) return;
+  ctx.log.info({ frame: frame.id, imageId: last.imageId, pullId: req.pullId }, `pull: image served to ${frame.name} again, it never confirmed it`);
+  return { rendered: last.rendered, imageId: last.imageId };
+}
+
 /**
  * The decision every pull protocol shares (BLOOMIN8 Schedule Pull, Open Frame, TRMNL):
- * queued photo > welcome picture (first contact / "Clear") > scheduled rotation > nothing.
+ * queued photo > welcome picture (first contact / "Clear") > scheduled rotation > the last
+ * picture again, if the frame never confirmed it > nothing.
  * Records the visit, the battery and the history row; the caller only formats the answer.
  *
  * A Canvas's pulls are answered one at a time. A frame retries while the hub does not answer
@@ -120,7 +143,7 @@ async function decide(ctx: Ctx, frame: Frame, req: PullRequest): Promise<PullRes
     ctx.db.update(schema.frames).set({ welcomeShown: true, currentImageId: null, currentRender: r.hash }).where(eq(schema.frames.id, frame.id)).run();
     return { rendered: r, imageId: null, next };
   }
-  if (!imageId) return { rendered: null, imageId: null, next };
+  if (!imageId) return { rendered: null, imageId: null, ...handAgain(ctx, frame, req, now), next };
 
   try {
     const rendered = await renderFor(ctx, getImage(ctx.db, imageId), frame, opts);
@@ -129,10 +152,13 @@ async function decide(ctx: Ctx, frame: Frame, req: PullRequest): Promise<PullRes
       ctx.db.update(schema.assignments).set({ lastChange: now.getTime() }).where(eq(schema.assignments.id, dueOne.id)).run();
       return { rendered: null, imageId: null, next };
     }
-    ctx.db
+    const { id: historyId } = ctx.db
       .insert(schema.history)
       .values({ frameId: frame.id, imageId, shownAt: now.getTime(), method: 'pull', pullId: req.pullId ?? null, battery })
-      .run();
+      .returning()
+      .get();
+    // Without an id it can't be confirmed.
+    if (req.pullId) handed.set(frame.id, { historyId, rendered, imageId, before: frame.currentRender, until: Date.now() + RETRY_MS });
     ctx.db.update(schema.frames).set({ pendingImageId: null, pendingOpts: null, welcomeShown: true }).where(eq(schema.frames.id, frame.id)).run();
     if (dueOne) ctx.db.update(schema.assignments).set({ lastChange: now.getTime() }).where(eq(schema.assignments.id, dueOne.id)).run();
     ctx.log.info({ frame: frame.id, imageId, pullId: req.pullId }, `pull: image served to ${frame.name}`);
