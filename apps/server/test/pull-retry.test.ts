@@ -102,15 +102,38 @@ describe('a picture the Canvas never confirmed', () => {
     expect(await pull('b', 48)).toBe(url);
   });
 
-  it('does not replace what was put on the Canvas since', async () => {
-    await pull('a');
-    // As a photo sent by hand or the welcome picture leaves it.
-    setFrame({ currentRender: 'another' });
+  it.each([
+    ['a photo sent by hand', 'display'],
+    ['the welcome picture', 'actions/clear'],
+  ])('does not replace %s since, even one it showed before', async (_, action) => {
+    // An awake Canvas, which takes whatever is sent to it.
+    const canvas = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ status: 100, code: 200 }));
+    const send = async () => {
+      const res = await app.inject({ method: 'POST', url: `/api/frames/${frameId}/${action}`, payload: { imageId: imageIds[0] } });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).not.toContain('queued');
+    };
+    try {
+      await send();
+      expect(await pull('a')).toBeDefined();
+      await send();
+    } finally {
+      canvas.mockRestore();
+    }
     expect(await pull('b', 48)).toBeUndefined();
   });
 
+  it('does not replace the welcome picture a sleeping Canvas fetched after Clear', async () => {
+    const url = await pull('a');
+    await app.inject({ method: 'POST', url: `/api/frames/${frameId}/actions/clear` });
+    const welcome = await pull('b', 48);
+    expect(welcome).toBeDefined();
+    expect(welcome).not.toBe(url);
+    expect(await pull('c', 48)).toBeUndefined();
+  });
+
   it('is not handed again to a Canvas that sends no pull_id, which it could not confirm', async () => {
-    expect(await pull('')).toBeDefined();
+    expect(await pull('a')).toBeDefined();
     expect(await pull('', 48)).toBeUndefined();
   });
 });

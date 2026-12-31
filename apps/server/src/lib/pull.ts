@@ -3,7 +3,7 @@ import { schema } from '../db/index.js';
 import type { DisplayOptions, Frame } from '../db/schema.js';
 import { prepareCollection } from './collections.js';
 import type { Ctx } from './context.js';
-import { assignmentOptions, chooseNextImage, getAssignments, latestDue, nextAssignment, renderWelcomeFor } from './display.js';
+import { assignmentOptions, chooseNextImage, getAssignments, handed, latestDue, nextAssignment, renderWelcomeFor } from './display.js';
 import { getImage, renderFor, type Rendered } from './images.js';
 import { firstRun, isDue, nextRun } from './schedule.js';
 import { inWindow } from './selection.js';
@@ -24,7 +24,7 @@ export interface PullRequest {
 
 export interface PullResult {
   /** What to show now; null when there is nothing new. */
-  rendered: Rendered | null;
+  rendered: Omit<Rendered, 'buf'> | null;
   imageId: number | null;
   /** When the frame should come back: the next scheduled change, or its pull schedule. */
   next: Date;
@@ -33,8 +33,6 @@ export interface PullResult {
 /** The pull each Canvas is being answered, so the next one waits for it. */
 const pulling = new Map<number, Promise<unknown>>();
 
-/** The last picture handed to each Canvas, what it showed before, and until when it can have it again. */
-const handed = new Map<number, { historyId: number; rendered: Rendered; imageId: number; before: string | null; until: number }>();
 /** Room for a few tries. Not more: a Canvas that keeps failing would empty its battery. */
 const RETRY_MS = 5 * 60_000;
 
@@ -44,9 +42,8 @@ const RETRY_MS = 5 * 60_000;
  */
 function handAgain(ctx: Ctx, frame: Frame, req: PullRequest, now: Date) {
   const last = handed.get(frame.id);
-  if (!last || now.getTime() > last.until) return;
-  // Something else was put on it since (a photo sent by hand, the welcome picture).
-  if (frame.currentRender !== last.before && frame.currentRender !== last.rendered.hash) return;
+  // Without an id it can't be confirmed.
+  if (!last || !req.pullId || now.getTime() > last.until) return;
   // The same row, so it stays one picture in the history. None: it was confirmed.
   const unconfirmed = or(isNull(schema.history.success), eq(schema.history.success, false));
   const row = ctx.db.update(schema.history).set({ pullId: req.pullId, success: null }).where(and(eq(schema.history.id, last.historyId), unconfirmed)).returning().get();
@@ -140,6 +137,7 @@ async function decide(ctx: Ctx, frame: Frame, req: PullRequest): Promise<PullRes
 
   if (welcome) {
     const r = await renderWelcomeFor(ctx.db, frame, req.qrUrl);
+    handed.delete(frame.id);
     ctx.db.update(schema.frames).set({ welcomeShown: true, currentImageId: null, currentRender: r.hash }).where(eq(schema.frames.id, frame.id)).run();
     return { rendered: r, imageId: null, next };
   }
@@ -157,8 +155,8 @@ async function decide(ctx: Ctx, frame: Frame, req: PullRequest): Promise<PullRes
       .values({ frameId: frame.id, imageId, shownAt: now.getTime(), method: 'pull', pullId: req.pullId ?? null, battery })
       .returning()
       .get();
-    // Without an id it can't be confirmed.
-    if (req.pullId) handed.set(frame.id, { historyId, rendered, imageId, before: frame.currentRender, until: Date.now() + RETRY_MS });
+    const { buf: _, ...file } = rendered;
+    handed.set(frame.id, { historyId, rendered: file, imageId, until: Date.now() + RETRY_MS });
     ctx.db.update(schema.frames).set({ pendingImageId: null, pendingOpts: null, welcomeShown: true }).where(eq(schema.frames.id, frame.id)).run();
     if (dueOne) ctx.db.update(schema.assignments).set({ lastChange: now.getTime() }).where(eq(schema.assignments.id, dueOne.id)).run();
     ctx.log.info({ frame: frame.id, imageId, pullId: req.pullId }, `pull: image served to ${frame.name}`);
