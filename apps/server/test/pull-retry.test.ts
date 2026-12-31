@@ -87,10 +87,11 @@ describe('a picture the Canvas never confirmed', () => {
     expect(await pull('b', 5)).toBe(url);
   });
 
-  it('is not handed again after 5 minutes, however often the Canvas asked', async () => {
+  it('is handed again for 10 minutes, however often the Canvas asked', async () => {
     const url = await pull('a');
-    expect(await pull('b', 200)).toBe(url);
-    expect(await pull('c', 99)).toBe(url);
+    // A 10-inch one waits 5 minutes before it asks again.
+    expect(await pull('b', 390)).toBe(url);
+    expect(await pull('c', 209)).toBe(url);
     expect(await pull('d', 2)).toBeUndefined();
   });
 
@@ -105,11 +106,13 @@ describe('a picture the Canvas never confirmed', () => {
   it.each([
     ['a photo sent by hand', 'display'],
     ['the welcome picture', 'actions/clear'],
+    ['a gallery photo', 'play'],
   ])('does not replace %s since, even one it showed before', async (_, action) => {
     // An awake Canvas, which takes whatever is sent to it.
     const canvas = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ status: 100, code: 200 }));
+    const payload = action === 'play' ? { gallery: 'default', image: 'a_P.jpg' } : { imageId: imageIds[0] };
     const send = async () => {
-      const res = await app.inject({ method: 'POST', url: `/api/frames/${frameId}/${action}`, payload: { imageId: imageIds[0] } });
+      const res = await app.inject({ method: 'POST', url: `/api/frames/${frameId}/${action}`, payload });
       expect(res.statusCode).toBe(200);
       expect(res.body).not.toContain('queued');
     };

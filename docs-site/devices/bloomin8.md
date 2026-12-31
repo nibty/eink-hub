@@ -17,7 +17,7 @@ The original target of the hub, with the most complete support: it talks to the 
 
 To switch to pull: wake the Canvas, open it, go to **Mode → Scheduled pull** and **Save**. Make sure the [local URL](/guide/addresses) is reachable from the Canvas.
 
-In pull mode the Canvas reports back once it shows a picture. If it asks again within 5 minutes without having reported, the hub hands it the same picture again.
+In pull mode the Canvas reports back once it shows a picture. If it asks again within 10 minutes without having reported, the hub hands it the same picture again.
 
 ## Bluetooth wake
 

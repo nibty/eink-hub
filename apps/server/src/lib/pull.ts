@@ -33,8 +33,8 @@ export interface PullResult {
 /** The pull each Canvas is being answered, so the next one waits for it. */
 const pulling = new Map<number, Promise<unknown>>();
 
-/** Room for a few tries. Not more: a Canvas that keeps failing would empty its battery. */
-const RETRY_MS = 5 * 60_000;
+/** Room for a few tries: a 10-inch Canvas waits 5 minutes before it asks again. Not more: one that keeps failing would empty its battery. */
+const RETRY_MS = 10 * 60_000;
 
 /**
  * The last picture again, for a Canvas that asks again without having confirmed it. Its change was

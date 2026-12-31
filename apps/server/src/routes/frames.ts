@@ -13,7 +13,7 @@ import { diagonalFromPart, frameDiagonal, reportedResolution, resolutionForDiago
 import { HttpError, detectLocalUrl, localUrlSetting, qrUrl, type Ctx } from '../lib/context.js';
 import { prepareCollection } from '../lib/collections.js';
 import { ownImageIds } from '../lib/images.js';
-import { assignmentOptions, chooseNextImage, deliverQueued, displayImage, getAssignment, getAssignments, getFrame, markOnline, pushWelcome, renderWelcomeFor, requeueWelcome } from '../lib/display.js';
+import { assignmentOptions, chooseNextImage, deliverQueued, displayImage, getAssignment, getAssignments, getFrame, handed, markOnline, pushWelcome, renderWelcomeFor, requeueWelcome } from '../lib/display.js';
 import { formatMime } from '../imaging/pipeline.js';
 import { wakeFrame, withWake } from '../lib/wake.js';
 import { nextRun, parseSchedule } from '../lib/schedule.js';
@@ -645,6 +645,7 @@ export function frameRoutes(app: FastifyInstance, ctx: Ctx) {
       else if (b.image && b.gallery) await c.show({ play_type: 0, image: `/gallerys/${b.gallery}/${b.image}` });
       else if (b.gallery) await c.show({ play_type: 1, gallery: b.gallery, duration: b.duration ?? 3600 });
       else throw new HttpError(400, 'play_target_missing');
+      handed.delete(+req.params.id);
       return { ok: true };
     },
   );
