@@ -10,6 +10,12 @@ Generated automatically from commit messages. The 0.1.0 entry is written by
 hand: it summarises everything before the first release. Notes under
 Unreleased are also written by hand and move into the next release.
 
+## [1.5.0] - 2027-01-01
+
+### Added
+
+- **imaging**: Choose between a veil and chips for the labels ([462667e0](https://github.com/yayitazale/eink-hub/commit/462667e09a04fd5434c2bcabfbeeb15fcf96abd8))
+
 ## [1.4.0] - 2026-12-23
 
 ### Added
