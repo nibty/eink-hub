@@ -770,64 +770,149 @@ function FrameLookSettings({ frame }: { frame: Frame }) {
   );
 }
 
-type LabelColour = 'black' | 'white' | 'auto';
-const LABEL_COLOURS: LabelColour[] = ['black', 'white', 'auto'];
-/** Same as DEFAULT_PILL in apps/server/src/imaging/pill.ts: keep them in sync. */
-const LABEL_DEFAULT: LabelColour = 'black';
+type LabelStyle = 'veil' | 'chips';
+type LabelColour = 'black' | 'white' | 'auto' | 'custom';
+type VeilStrength = 'subtle' | 'normal' | 'strong';
+type ChipSize = 'compact' | 'normal';
+const LABEL_INK = '#1d1c1a';
+/** What the pickers start from when the Canvas has no colour of its own. */
+const OWN_LABEL = { bg: '#fbe7e1', text: LABEL_INK };
 
-/** As resolvePill() in apps/server/src/imaging/pill.ts: an older "#rrggbb" counts as black or white. */
-function savedLabelColour(bg: string | undefined): LabelColour {
-  if (bg === 'black' || bg === 'white' || bg === 'auto') return bg;
-  if (!bg || !/^#[0-9a-f]{6}$/i.test(bg)) return LABEL_DEFAULT;
-  const n = parseInt(bg.slice(1), 16);
+const luminance = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
   const lin = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255) < 0.18 ? 'black' : 'white';
-}
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+};
 
 /**
- * The veil as the hub draws it: clear at the top, 75% at the bottom, eased. `rgb` is "r, g, b".
- * Previews only; the hub sizes the band from the text.
+ * The saved label settings, read as resolvePill() in apps/server/src/imaging/pill.ts does: keep
+ * them in sync. Each style has its own colour here, so trying the other one doesn't lose it.
  */
-const veil = (rgb: string) =>
-  `linear-gradient(to bottom, rgba(${rgb},0) 0%, rgba(${rgb},0.11) 25%, rgba(${rgb},0.375) 50%, rgba(${rgb},0.64) 75%, rgba(${rgb},0.75) 100%)`;
+function savedLabel(pill: Frame['config']['pill']) {
+  const style: LabelStyle = pill?.style === 'chips' ? 'chips' : 'veil';
+  const bg = pill?.bg;
+  const preset = bg === 'black' || bg === 'white' || bg === 'auto' ? bg : null;
+  const own = bg && /^#[0-9a-f]{6}$/i.test(bg) ? bg : null;
+  return {
+    style,
+    veil: (style === 'chips' ? 'black' : (preset ?? (own && luminance(own) >= 0.18 ? 'white' : 'black'))) as LabelColour,
+    chips: (style === 'veil' ? 'white' : (preset ?? (own ? 'custom' : 'white'))) as LabelColour,
+    bg: own ?? OWN_LABEL.bg,
+    text: (own && pill?.text) || OWN_LABEL.text,
+    strength: (pill?.strength === 'subtle' || pill?.strength === 'strong' ? pill.strength : 'normal') as VeilStrength,
+    size: (pill?.size === 'normal' ? 'normal' : 'compact') as ChipSize,
+  };
+}
 
-/** A dark photo and a bright one, with the veil each colour gives them (automatic as veilColours() picks it). */
+/** Opacity of the veil where the text is, and how much of the sample it covers. Previews only; the hub sizes it from the text. */
+const VEIL_STRENGTHS = { subtle: { opacity: 0.55, height: '45%' }, normal: { opacity: 0.75, height: '60%' }, strong: { opacity: 0.85, height: '75%' } };
+/** The veil as the hub draws it: clear at the top, eased, flat where the text is. `rgb` is "r, g, b". */
+const veil = (rgb: string, opacity: number) =>
+  `linear-gradient(to bottom, ${[0, 0.156, 0.5, 0.844, 1].map((a, i) => `rgba(${rgb},${(a * opacity).toFixed(3)}) ${i * 15}%`).join(', ')}, rgba(${rgb},${opacity}) 100%)`;
+
+/** A dark photo and a bright one, and what automatic does on each (veilColours() and chipColours() in pill.ts). */
 const LABEL_SAMPLES = [
-  { photo: 'linear-gradient(160deg, #3f6fa3 0%, #2b4a73 60%, #1c2f4a 100%)', veil: { black: '0, 0, 0', white: '255, 255, 255', auto: '22, 31, 48' } },
-  { photo: 'linear-gradient(160deg, #9cc3e8 0%, #e6eef6 55%, #ffffff 100%)', veil: { black: '0, 0, 0', white: '255, 255, 255', auto: '236, 240, 245' } },
+  { photo: 'linear-gradient(160deg, #3f6fa3 0%, #2b4a73 60%, #1c2f4a 100%)', autoVeil: '22, 31, 48', bright: false },
+  { photo: 'linear-gradient(160deg, #9cc3e8 0%, #e6eef6 55%, #ffffff 100%)', autoVeil: '236, 240, 245', bright: true },
 ];
-const sampleText = (colour: LabelColour, i: number) => (colour === 'white' || (colour === 'auto' && i === 1) ? '#1d1c1a' : '#ffffff');
 
-/** Colour of the veil behind the labels drawn on this Canvas's pictures. */
+/** How the labels on this Canvas's pictures look: over a veil or as chips, and in which colour. */
 function PillSettings({ frame }: { frame: Frame }) {
   const { t } = useI18n();
-  const saved = savedLabelColour(frame.config.pill?.bg);
-  const [colour, setColour] = useState<LabelColour>(saved);
+  const key = JSON.stringify(savedLabel(frame.config.pill));
+  const [look, setLook] = useState(() => savedLabel(frame.config.pill));
   // Follow what is saved when it changes elsewhere (another tab, a refetch after saving).
-  useEffect(() => setColour(saved), [saved]);
-  const save = useAction(() => api.patch(`/api/frames/${frame.id}`, { config: { pill: colour === LABEL_DEFAULT ? null : { bg: colour } } }), {
-    success: t('common.saved'),
-  });
+  useEffect(() => setLook(JSON.parse(key)), [key]);
+  const set = (p: Partial<typeof look>) => setLook((l) => ({ ...l, ...p }));
+  const chips = look.style === 'chips';
+  const colour = chips ? look.chips : look.veil;
+  const own = chips && colour === 'custom';
+  // The hub keeps only what differs from its defaults.
+  const pill = chips
+    ? { style: 'chips', bg: own ? look.bg : colour, text: own ? look.text : undefined, size: look.size }
+    : { bg: colour, strength: look.strength };
+  const save = useAction(() => api.patch(`/api/frames/${frame.id}`, { config: { pill } }), { success: t('common.saved') });
+  const colours: LabelColour[] = chips ? ['black', 'white', 'auto', 'custom'] : ['black', 'white', 'auto'];
+  const swatch = 'h-10 w-16 cursor-pointer rounded-xl border border-line bg-transparent p-1';
 
   return (
     <div className="border-t border-line pt-6">
       <h4 className="mb-1 font-bold">{t('canvasSettings.pill_title')}</h4>
       <p className="mb-4 text-xs text-muted">{t('canvasSettings.pill_hint')}</p>
-      <div className="grid gap-6 sm:grid-cols-[1fr_220px]">
-        <div className="space-y-2">
-          <Segmented fill value={colour} onChange={setColour} options={LABEL_COLOURS.map((c) => ({ value: c, label: t(`canvasSettings.pill_${c}`) }))} />
-          <p className="text-xs text-muted">{t(`canvasSettings.pill_${colour}_hint`)}</p>
-        </div>
+      <div className="space-y-4">
+        <Field label={t('canvasSettings.pill_style')} hint={t(`canvasSettings.pill_${look.style}_hint`)} group>
+          <Segmented
+            fill
+            value={look.style}
+            onChange={(style) => set({ style })}
+            options={(['veil', 'chips'] as const).map((v) => ({ value: v, label: t(`canvasSettings.pill_${v}`) }))}
+          />
+        </Field>
+        <Field
+          label={t('canvasSettings.pill_colour')}
+          hint={own ? t('canvasSettings.pill_custom_hint') : colour === 'auto' && t(chips ? 'canvasSettings.pill_auto_chips_hint' : 'canvasSettings.pill_auto_hint')}
+          group
+        >
+          <Segmented
+            fill
+            value={colour}
+            onChange={(c) => set(chips ? { chips: c } : { veil: c })}
+            options={colours.map((c) => ({ value: c, label: t(`canvasSettings.pill_${c}`) }))}
+          />
+        </Field>
+        {own && (
+          <div className="flex flex-wrap gap-6">
+            <Field label={t('canvasSettings.pill_bg')}>
+              <input type="color" className={swatch} value={look.bg} onChange={(e) => set({ bg: e.target.value })} />
+            </Field>
+            <Field label={t('canvasSettings.pill_text')}>
+              <input type="color" className={swatch} value={look.text} onChange={(e) => set({ text: e.target.value })} />
+            </Field>
+          </div>
+        )}
+        {chips ? (
+          <Field label={t('canvasSettings.pill_size')} group>
+            <Segmented
+              fill
+              value={look.size}
+              onChange={(size) => set({ size })}
+              options={(['compact', 'normal'] as const).map((v) => ({ value: v, label: t(`canvasSettings.pill_size_${v}`) }))}
+            />
+          </Field>
+        ) : (
+          <Field label={t('canvasSettings.pill_strength')} group>
+            <Segmented
+              fill
+              value={look.strength}
+              onChange={(strength) => set({ strength })}
+              options={(['subtle', 'normal', 'strong'] as const).map((v) => ({ value: v, label: t(`canvasSettings.pill_strength_${v}`) }))}
+            />
+          </Field>
+        )}
         {/* A dark photo and a bright one: automatic answers each differently. */}
-        <div className="grid h-28 grid-cols-2 overflow-hidden rounded-2xl">
-          {LABEL_SAMPLES.map((s, i) => (
-            <div key={i} className="relative flex items-end" style={{ background: s.photo }}>
-              <div className="absolute inset-x-0 bottom-0 h-3/5" style={{ background: veil(s.veil[colour]) }} />
-              <span className="relative px-2.5 pb-2 text-xs font-semibold whitespace-nowrap" style={{ color: sampleText(colour, i) }}>
-                {t('canvasSettings.pill_sample')}
-              </span>
-            </div>
-          ))}
+        <div className="grid h-32 max-w-md grid-cols-2 overflow-hidden rounded-2xl">
+          {LABEL_SAMPLES.map((s, i) => {
+            // Automatic: the veil follows the photo, the chips stand out from it.
+            const light = colour === 'white' || (colour === 'auto' && s.bright !== chips);
+            const text = own ? look.text : light ? LABEL_INK : '#ffffff';
+            const v = VEIL_STRENGTHS[look.strength];
+            return (
+              <div key={i} className="relative flex items-end p-2" style={{ background: s.photo }}>
+                {!chips && (
+                  <div
+                    className="absolute inset-x-0 bottom-0"
+                    style={{ height: v.height, background: veil(colour === 'auto' ? s.autoVeil : light ? '255, 255, 255' : '0, 0, 0', v.opacity) }}
+                  />
+                )}
+                <span
+                  className={cx('relative font-semibold whitespace-nowrap', chips && 'rounded-full py-0.5', chips && look.size === 'compact' ? 'px-2 text-[10px]' : 'text-xs', chips && look.size === 'normal' && 'px-2.5')}
+                  style={{ color: text, background: chips ? (own ? look.bg : light ? '#ffffff' : '#000000') : undefined }}
+                >
+                  {t('canvasSettings.pill_sample')}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
       <Button className="mt-4" loading={save.isPending} onClick={() => save.mutate()}>

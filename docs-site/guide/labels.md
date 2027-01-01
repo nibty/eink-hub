@@ -12,7 +12,7 @@ Switch on any of these:
 - **Date**: the date it was taken ("X years ago today" for *On this day*).
 - **Place**: the city and country where it was taken, from the photo's GPS data. For [Immich](/guide/immich) photos it is the place Immich shows. For photos uploaded to the hub, the hub looks up the nearest town in a built-in list of places ([GeoNames](https://www.geonames.org), CC BY 4.0), with no Immich or internet needed. Photos without GPS data have no place.
 - **Weather**: the [weather](/guide/weather-report#weather-source) at the Canvas's location when the photo changes, with the options below.
-- **Title and text**: the picture's title, a few lines about it and who made it, for pictures whose source gives them (like a picture of the day). They are drawn as a card in the bottom-left corner, with the date, place and weather underneath. Pictures without a title or text keep the small label. This option is off by default.
+- **Title and text**: the picture's title, a few lines about it and who made it, for pictures whose source gives them (like a picture of the day). They are drawn in the bottom-left corner, with the date, place and weather underneath. Pictures without a title or text keep the small label. This option is off by default.
 
 With the first three on, the label reads like `6 October 2019 · Rome, Italy · low 2°, high 10° · 80% rain`. With none, there is no label.
 
@@ -27,15 +27,29 @@ With **Weather** on, choose what it shows:
 
 Under the options the hub shows how the weather part would read right now. A picture keeps the weather of when it was made: a schedule that changes once a day shows that morning's forecast all day. If there is no location or the weather source does not answer, the picture goes out without the weather.
 
-## Label colour
+## Label style
 
-The label, and the title and text when they are shown, sit in the bottom-left corner over a veil that darkens the bottom of the picture and fades out upwards. It is at 75% where the text is, and how far up it reaches follows the text: a one-line date takes a thin band, a title with a few lines of text more. On a colour e-ink panel the veil turns into a fine dot pattern, like the rest of the photo.
+How the label looks is set per Canvas, under **Settings → Labels**. It sits in the bottom-left corner in one of two styles.
 
-Its colour is set per Canvas, under **Settings → Label colour**:
+### Veil
 
-- **Black** (the default): a dark veil with white text.
-- **White**: a light veil with dark text.
-- **Automatic**: the hub looks at the photo under the label. Over dark areas it draws a dark veil in the photo's own tone with light text, over bright ones (snow, sand, sky) a light veil with dark text. On frames the hub dithers to a few colours, plain black or white.
+The default. The text sits over a veil that darkens the bottom of the picture and fades out upwards. How far up it reaches follows the text: a one-line date takes a thin band, a title with a few lines of text more. On a colour e-ink panel the veil turns into a fine dot pattern, like the rest of the photo.
+
+- **Colour**
+  - **Black** (the default): a dark veil with white text.
+  - **White**: a light veil with dark text.
+  - **Auto**: the hub looks at the photo under the label. Over dark areas it draws a dark veil in the photo's own tone with light text, over bright ones (snow, sand, sky) a light veil with dark text. On frames the hub dithers to a few colours, plain black or white.
+- **Strength**: how dark the veil is where the text is, and how tall it is. **Subtle** is at 55%, **Normal** (the default) at 75% and **Strong** at 85%.
+
+### Chips
+
+A small solid label for each piece of data: one for the date, one for the place, one for the weather. Those that don't fit go on to another row, and the rest of the photo stays as it is. A title and text go on a card of the same colour, above the chips.
+
+- **Colour**
+  - **Black** or **White** (the default).
+  - **Auto**: white chips over dark areas of the photo and black ones over light areas.
+  - **Custom**: your own background and text colours. On a colour e-ink panel, a colour that is not one of its inks is made of dots and looks grainy. Black and white are always clean.
+- **Size**: **Compact** (the default) or **Normal**, the size of the veil's text.
 
 Text on pictures is drawn in the hub's own typeface, Manrope.
 

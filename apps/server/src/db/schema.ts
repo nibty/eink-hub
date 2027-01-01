@@ -38,8 +38,8 @@ export interface WeatherLabel {
 
 /** Per-kind settings that don't deserve a column. */
 export interface FrameConfig {
-  /** Colour of the veil behind the labels on pictures: "black", "white" or "auto". Missing = black. Older configs hold a "#rrggbb" plus text and opacity (see resolvePill). */
-  pill?: { bg?: string; text?: string; opacity?: number };
+  /** How the labels on pictures look (imaging/pill.ts). Missing = a black veil. Configs from before the veil hold a "#rrggbb" plus text and opacity, and no style (see resolvePill). */
+  pill?: { style?: string; bg?: string; text?: string; opacity?: number; strength?: string; size?: string };
   /** Where this Canvas is, when not where the hub is (lib/location.ts). Missing = the hub's location. */
   location?: Place;
   /** SwitchBot: OpenAPI token + secret and the frame's device id. */
