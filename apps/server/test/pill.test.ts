@@ -12,7 +12,7 @@ const { ensureDirs, config } = await import('../src/config.js');
 const { openDb } = await import('../src/db/index.js');
 const { buildApp } = await import('../src/app.js');
 const { renderForFrame } = await import('../src/imaging/pipeline.js');
-const { DEFAULT_PILL, INK, isDefaultPill, luminance, resolvePill, veilColours } = await import('../src/imaging/pill.js');
+const { DEFAULT_PILL, INK, chipColours, isDefaultPill, luminance, resolvePill, veilColours } = await import('../src/imaging/pill.js');
 
 ensureDirs();
 const db = openDb(config.dbPath);
@@ -21,6 +21,7 @@ afterAll(async () => {
   await app.close();
 });
 
+type PillStyle = import('../src/imaging/pill.js').PillStyle;
 type Rgb = [number, number, number];
 
 describe('label colour', () => {
@@ -43,6 +44,28 @@ describe('label colour', () => {
     expect(resolvePill({ bg: '#ffffff', text: INK, opacity: 100 } as { bg: string })).toEqual({ bg: 'white' });
     expect(resolvePill({ bg: '#E8C170' })).toEqual({ bg: 'white' });
     expect(resolvePill({ bg: '#112233', text: '#ffffff', opacity: 72 } as { bg: string })).toEqual({ bg: 'black' });
+  });
+
+  it('keeps the strength of the veil and the size and own colours of the chips, only when not the defaults', () => {
+    expect(resolvePill({ bg: 'white', strength: 'subtle' })).toEqual({ bg: 'white', strength: 'subtle' });
+    expect(resolvePill({ bg: 'white', strength: 'normal' })).toEqual({ bg: 'white' });
+    expect(isDefaultPill(resolvePill({ strength: 'strong' }))).toBe(false);
+    expect(resolvePill({ style: 'chips' })).toEqual({ style: 'chips', bg: 'white' });
+    expect(isDefaultPill(resolvePill({ style: 'chips', bg: 'black' }))).toBe(false);
+    expect(resolvePill({ style: 'chips', bg: 'auto', size: 'normal', strength: 'strong', text: '#ff0000' })).toEqual({ style: 'chips', bg: 'auto', size: 'normal' });
+    expect(resolvePill({ style: 'chips', bg: '#E2725B', text: '#1D1C1A', size: 'compact' })).toEqual({ style: 'chips', bg: '#e2725b', text: '#1d1c1a' });
+    // Without a valid text colour, one that reads on the background.
+    expect(resolvePill({ style: 'chips', bg: '#112233', text: 'nope' })).toEqual({ style: 'chips', bg: '#112233', text: '#ffffff' });
+    expect(resolvePill({ style: 'nope', bg: 'auto' })).toEqual({ bg: 'auto' });
+  });
+
+  it('picks chip colours that stand out from the picture', () => {
+    const black = { bg: '#000000', text: '#ffffff' };
+    const white = { bg: '#ffffff', text: INK };
+    expect(chipColours({ style: 'chips', bg: 'auto' }, [20, 40, 90])).toEqual(white);
+    expect(chipColours({ style: 'chips', bg: 'auto' }, [235, 240, 248])).toEqual(black);
+    expect(chipColours({ style: 'chips', bg: 'black' }, [20, 40, 90])).toEqual(black);
+    expect(chipColours({ style: 'chips', bg: '#e2725b', text: '#102030' }, [0, 0, 0])).toEqual({ bg: '#e2725b', text: '#102030' });
   });
 
   it('picks the veil and text colours', () => {
@@ -70,7 +93,7 @@ describe('label colour', () => {
 describe('the veil on a picture', () => {
   const W = 600;
   const H = 800;
-  const render = async (colour: string, opts: { pill?: { bg: 'black' | 'white' | 'auto' }; caption?: unknown } = {}) => {
+  const render = async (colour: string, opts: { pill?: PillStyle; caption?: unknown } = {}) => {
     const src = await sharp({ create: { width: W, height: H, channels: 3, background: colour } }).png().toBuffer();
     const out = await renderForFrame(src, {
       width: W,
@@ -112,6 +135,21 @@ describe('the veil on a picture', () => {
     expect(luminance(bottom(await render('#f0f4f8', { pill: { bg: 'auto' } })))).toBeGreaterThan(0.8);
   });
 
+  it('is lighter and shorter when subtle, darker and taller when strong', async () => {
+    const [subtle, normal, strong] = await Promise.all(
+      (['subtle', undefined, 'strong'] as const).map(async (strength) => {
+        const px = await render('#336699', { pill: { bg: 'black', ...(strength ? { strength } : {}) } });
+        let top = 0;
+        while (px(W - 10, top)[2] === 0x99) top++;
+        return { blue: bottom(px)[2], top };
+      }),
+    );
+    expect(Math.abs(subtle.blue - 0x99 * 0.45)).toBeLessThanOrEqual(2);
+    expect(Math.abs(strong.blue - 0x99 * 0.15)).toBeLessThanOrEqual(2);
+    expect(subtle.top).toBeGreaterThan(normal.top);
+    expect(normal.top).toBeGreaterThan(strong.top);
+  });
+
   it('reaches higher for a title and text than for a date', async () => {
     const date = await render('#336699');
     const plate = await render('#336699', {
@@ -135,6 +173,8 @@ describe('Canvas label colour setting', () => {
     expect(await set({ bg: 'auto' })).toEqual({ bg: 'auto' });
     expect(await set({ bg: 'nope' })).toBeUndefined();
     expect(await set({ bg: '#f5f5f5', text: '#000000', opacity: 50 })).toEqual({ bg: 'white' });
+    expect(await set({ bg: 'black', strength: 'subtle' })).toEqual({ bg: 'black', strength: 'subtle' });
+    expect(await set({ style: 'chips', bg: '#FBE7E1', text: '#1d1c1a', size: 'normal' })).toEqual({ style: 'chips', bg: '#fbe7e1', text: '#1d1c1a', size: 'normal' });
     expect(await set(null)).toBeUndefined();
   });
 });

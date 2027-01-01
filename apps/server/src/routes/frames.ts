@@ -430,9 +430,9 @@ export function frameRoutes(app: FastifyInstance, ctx: Ctx) {
           // A size set by hand is the user's: forget the one the last browser window reported.
           if (c.sizeMode === 'manual') patch.lastInfo = { ...(frame.lastInfo ?? {}), width: undefined, height: undefined };
         }
-        // Label colour: only what differs from the default is kept; null or nothing goes back to it.
+        // Label style: only what differs from the default is kept; null or nothing goes back to it.
         if (c.pill !== undefined) {
-          const p = resolvePill(c.pill as { bg?: unknown } | null);
+          const p = resolvePill(c.pill as Parameters<typeof resolvePill>[0]);
           next.pill = isDefaultPill(p) ? undefined : p;
         }
         // Where this Canvas is; null goes back to the hub's location.

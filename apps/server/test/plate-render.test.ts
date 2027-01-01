@@ -46,6 +46,15 @@ describe('title and text on a picture', () => {
     expect(Buffer.compare(on.buf, off.buf)).not.toBe(0);
   });
 
+  it('renders again for another label style, only when there is a label', async () => {
+    setText({ title: 'Pillars of Creation', description: null, credit: null });
+    const styled = { ...frame(), config: { ...frame().config, pill: { style: 'chips', bg: 'white' } } };
+    const veil = await renderFor(ctx, image(), frame(), { showText: true });
+    const chips = await renderFor(ctx, image(), styled, { showText: true });
+    expect(chips.hash).not.toBe(veil.hash);
+    expect((await renderFor(ctx, image(), styled, {})).hash).toBe((await renderFor(ctx, image(), frame(), {})).hash);
+  });
+
   it('keeps the switch on a schedule', async () => {
     const f = frame();
     const c = db.insert(schema.collections).values({ name: 'C', type: 'manual', createdAt: Date.now() }).returning().get();

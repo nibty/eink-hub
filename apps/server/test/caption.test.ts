@@ -104,6 +104,69 @@ describe('drawCaption', () => {
     expect(long).toBeGreaterThan(short + 100);
   });
 
+  /** The chips of a row in a flat colour: [left, right] of each, read along their middle where nothing is written over the edge. */
+  const runs = async (buf: Buffer, colour: number[], y: number) => {
+    const { px, info } = await pixels(buf);
+    const on = (x: number) => px(x, y).some((v, i) => Math.abs(v - [0x3a, 0x7b, 0xd5][i]) > 3);
+    const out: [number, number][] = [];
+    for (let x = 0; x < info.width; x++) {
+      if (!on(x)) continue;
+      const from = x;
+      while (x < info.width && on(x)) x++;
+      out.push([from, x]);
+    }
+    expect(px(out[0][0] + 6, y)).toEqual(colour);
+    return out;
+  };
+  const chips = { style: 'chips', bg: '#ff0000', text: '#ffffff' } as const;
+
+  it('draws a chip per piece of data and leaves the rest of the picture alone', async () => {
+    const parts = ['6 October 2019', 'Rome, Italy', 'low 2° · 80% rain'];
+    const out = await drawCaption(await blue(1600, 1200), { details: parts.join(' · '), parts }, 1600, 1200, chips);
+    const margin = 48;
+    const mid = 1200 - margin - Math.round(1200 * 0.026);
+    const row = await runs(out, [255, 0, 0], mid);
+    expect(row).toHaveLength(3);
+    expect(row[0][0]).toBe(margin);
+    const { px } = await pixels(out);
+    for (const [x, y] of [[5, 1195], [1590, mid], [row[2][1] + 5, mid], [row[0][1] + 5, mid], [800, 1000]]) expect(px(x, y)).toEqual([0x3a, 0x7b, 0xd5]);
+    // Without the parts, one chip with the whole line.
+    expect(await runs(await drawCaption(await blue(1600, 1200), parts.join(' · '), 1600, 1200, chips), [255, 0, 0], mid)).toHaveLength(1);
+  });
+
+  it('wraps chips that do not fit, and keeps a very long one inside the picture', async () => {
+    const parts = ['6 October 2019', 'San Sebastián, Spain', 'low 2°, high 10° · 80% rain'];
+    const out = await drawCaption(await blue(480, 800), { parts }, 480, 800, chips);
+    const size = 14;
+    const mid = 800 - 19 - size;
+    expect(await runs(out, [255, 0, 0], mid)).toHaveLength(1);
+    expect(await runs(out, [255, 0, 0], mid - 2 * size - Math.round(size * 0.45))).toHaveLength(2);
+    const long = await drawCaption(await blue(480, 800), { parts: ['A very long place name '.repeat(12)] }, 480, 800, chips);
+    const [[from, to]] = await runs(long, [255, 0, 0], 800 - 19 - 10);
+    expect(from).toBe(19);
+    expect(to).toBe(480 - 19);
+  });
+
+  it('draws bigger chips in the normal size', async () => {
+    const width = async (size?: 'normal') => {
+      const [[from, to]] = await runs(await drawCaption(await blue(1600, 1200), '6 October 2019', 1600, 1200, { ...chips, ...(size ? { size } : {}) }), [255, 0, 0], 1200 - 48 - 31);
+      return to - from;
+    };
+    expect(await width('normal')).toBeGreaterThan((await width()) * 1.15);
+  });
+
+  it('puts a title and text on a card above the chips', async () => {
+    const out = await drawCaption(await blue(1600, 1200), { title: 'Pillars of Creation', text: 'Columns of gas and dust. '.repeat(20), parts: ['6 October 2019'], credit: 'NASA' }, 1600, 1200, chips);
+    const { px } = await pixels(out);
+    const chipTop = 1200 - 48 - 62;
+    // The gap between the card and the chip is the photo; the card is above it.
+    expect(px(200, chipTop - 7)).toEqual([0x3a, 0x7b, 0xd5]);
+    expect(px(200, chipTop - 24)).toEqual([255, 0, 0]);
+    expect(px(1500, chipTop - 24)).toEqual([0x3a, 0x7b, 0xd5]);
+    // A picture too short for the card still gets its chips, and nothing breaks.
+    await expect(drawCaption(await blue(800, 100), { title: 'Title', text: 'Text', parts: ['2019'] }, 800, 100, chips)).resolves.toBeInstanceOf(Buffer);
+  });
+
   it('renders a plate through the pipeline at the panel size', async () => {
     const src = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#203040' } }).jpeg().toBuffer();
     const out = await renderForFrame(src, {
@@ -114,7 +177,7 @@ describe('drawCaption', () => {
       fit: 'cover',
       bg: '#ffffff',
       caption: { title: 'A title', text: 'Some text about the picture.' },
-      pill: { bg: 'auto', text: '#1d1c1a', opacity: 100 },
+      pill: { bg: 'auto' },
       format: { type: 'png', palette: 'spectra6' },
     });
     const meta = await sharp(out).metadata();

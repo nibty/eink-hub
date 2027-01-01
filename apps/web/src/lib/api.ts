@@ -178,7 +178,7 @@ export interface Frame {
   id: number;
   kind: FrameKind;
   /** Per-kind settings; secrets (SwitchBot token/secret) are never sent. */
-  config: { deviceId?: string; format?: ImageFormat; notifyUrl?: string; maxPollMinutes?: number; sizeMode?: 'auto' | 'manual'; pairUntil?: number; pairedAt?: number; pairedAgent?: string; imageToken?: string; pill?: { bg?: string }; location?: Place };
+  config: { deviceId?: string; format?: ImageFormat; notifyUrl?: string; maxPollMinutes?: number; sizeMode?: 'auto' | 'manual'; pairUntil?: number; pairedAt?: number; pairedAgent?: string; imageToken?: string; pill?: { style?: string; bg?: string; text?: string; strength?: string; size?: string }; location?: Place };
   capabilities: Capabilities;
   /** How a sleeping frame gets a new picture: ble, cloud, scheduled-pull or notify. */
   wakeModel: 'ble' | 'cloud' | 'scheduled-pull' | 'notify';

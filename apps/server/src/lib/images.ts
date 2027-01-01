@@ -248,11 +248,11 @@ export function locationText(
   return parts.length ? parts.join(', ') : null;
 }
 
-/** The text drawn on the photo: date (or "X years ago today"), location and weather, joined by " · ". */
-export function photoCaption(
+/** What the label says, one by one: date (or "X years ago today"), location and weather. */
+export function photoCaptionParts(
   img: Pick<Image, 'takenAt' | 'city' | 'country'>,
   o: { lang: Lang; showDate?: boolean; memories?: boolean; location?: LocationMode; hideHomeCountry?: boolean; homeCountry?: string; weather?: string | null },
-): string | null {
+): string[] {
   const parts: string[] = [];
   if (o.showDate) {
     const date = o.memories ? yearsAgoCaption(img, o.lang) : photoDate(img, o.lang);
@@ -261,8 +261,11 @@ export function photoCaption(
   const place = locationText(img, o.location, o);
   if (place) parts.push(place);
   if (o.weather) parts.push(o.weather);
-  return parts.length ? parts.join(' · ') : null;
+  return parts;
 }
+
+/** The text drawn on the photo: its parts joined by " · ". */
+export const photoCaption = (...args: Parameters<typeof photoCaptionParts>) => photoCaptionParts(...args).join(' · ') || null;
 
 /** How long to wait before asking Immich again after a failed or unsettled lookup. */
 export const DETAILS_RETRY_MS = 30 * 60_000;
@@ -407,6 +410,15 @@ export async function renderFor(ctx: Ctx, img: Image, frame: Frame, opts: Displa
   const target = renderTarget(frame);
   const ext = formatExt(target.format);
   const pill = resolvePill(frame.config?.pill);
+  const parts = photoCaptionParts(img, {
+    lang: hubLang(ctx.db),
+    showDate: opts.showDate,
+    memories: opts.memories,
+    location: opts.showLocation,
+    hideHomeCountry: opts.hideHomeCountry,
+    homeCountry: homeCountry(ctx.db, frame),
+    weather: weather ? await weatherPart(ctx, frame, weather) : null,
+  });
   const params = {
     v: RENDER_VERSION,
     img: img.id,
@@ -419,15 +431,7 @@ export async function renderFor(ctx: Ctx, img: Image, frame: Frame, opts: Displa
     crop,
     // The details line (date, place, weather) stays a plain string: renders without a title or
     // text keep their hash.
-    caption: photoCaption(img, {
-      lang: hubLang(ctx.db),
-      showDate: opts.showDate,
-      memories: opts.memories,
-      location: opts.showLocation,
-      hideHomeCountry: opts.hideHomeCountry,
-      homeCountry: homeCountry(ctx.db, frame),
-      weather: weather ? await weatherPart(ctx, frame, weather) : null,
-    }),
+    caption: parts.join(' · ') || null,
     // What the source says about the picture, when the schedule asks for it and there is something.
     ...(opts.showText === true && (img.title || img.description || img.credit) ? { plate: { title: img.title, text: img.description, credit: img.credit } } : {}),
     // Only when not the default, so existing JPEG renders keep their hash.
@@ -451,7 +455,7 @@ export async function renderFor(ctx: Ctx, img: Image, frame: Frame, opts: Displa
     fit: params.fit,
     bg: params.bg,
     crop: params.crop,
-    caption: { details: params.caption, ...('plate' in params ? params.plate : {}) },
+    caption: { details: params.caption, parts, ...('plate' in params ? params.plate : {}) },
     pill,
     format: target.format,
   });

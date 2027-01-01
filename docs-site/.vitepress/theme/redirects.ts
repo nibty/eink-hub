@@ -31,7 +31,7 @@ const moved: Record<string, string> = {
   'schedules#pausing-a-canvas': 'schedules#pausing',
   'schedules#label-on-the-photo': 'labels',
   'schedules#weather-in-the-label': 'labels#weather-in-the-label',
-  'schedules#label-colour': 'labels#label-colour',
+  'schedules#label-colour': 'labels#label-style',
 };
 
 /** Where an old guide URL now lives, keeping the site's base (and version) prefix; null if it didn't move. */
