@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only pull requests: a release pushed right after a merge would cancel the
+  # merge's run and then skip its own, leaving main's badge as failing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Blocking: a broken build or a failing test must not reach an image. Pull
