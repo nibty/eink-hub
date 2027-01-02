@@ -44,6 +44,8 @@ function handAgain(ctx: Ctx, frame: Frame, req: PullRequest, now: Date) {
   const last = handed.get(frame.id);
   // Without an id it can't be confirmed.
   if (!last || !req.pullId || now.getTime() > last.until) return;
+  // Deleted from the library since.
+  if (!ctx.db.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.id, last.imageId)).get()) return;
   // The same row, so it stays one picture in the history. None: it was confirmed.
   const unconfirmed = or(isNull(schema.history.success), eq(schema.history.success, false));
   const row = ctx.db.update(schema.history).set({ pullId: req.pullId, success: null }).where(and(eq(schema.history.id, last.historyId), unconfirmed)).returning().get();

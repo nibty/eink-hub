@@ -491,6 +491,8 @@ export function frameRoutes(app: FastifyInstance, ctx: Ctx) {
         (updated.orientation === 'landscape' && updated.rotate !== frame.rotate) ||
         updated.width !== frame.width ||
         updated.height !== frame.height;
+      // Made for the old panel: not to be handed again (see pull.ts).
+      if (turned) handed.delete(id);
       if (turned && frame.welcomeShown && !frame.currentImageId && !frame.pendingImageId) {
         requeueWelcome(ctx, updated, qrUrl(db, req)).catch((err) => req.log.warn({ err, frame: id }, 'welcome resend failed'));
       }

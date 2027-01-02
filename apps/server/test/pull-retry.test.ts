@@ -135,6 +135,34 @@ describe('a picture the Canvas never confirmed', () => {
     expect(await pull('c', 48)).toBeUndefined();
   });
 
+  it.each([
+    ['turned', { orientation: 'landscape' }],
+    ['given another resolution', { width: 480, height: 800 }],
+  ])('is not handed again to a Canvas that was %s since, which it no longer fits', async (_, payload) => {
+    // Yesterday's picture is on it: with none, it would get the welcome picture drawn again.
+    setFrame({ currentImageId: imageIds[0] });
+    expect(await pull('a')).toBeDefined();
+    const res = await app.inject({ method: 'PATCH', url: `/api/frames/${frameId}`, payload });
+    expect(res.statusCode).toBe(200);
+    expect(await pull('b', 48)).toBeUndefined();
+  });
+
+  it('is handed again after a change of settings that leaves the picture as it was', async () => {
+    const url = await pull('a');
+    await app.inject({ method: 'PATCH', url: `/api/frames/${frameId}`, payload: { name: 'Renamed', orientation: 'portrait' } });
+    expect(await pull('b', 48)).toBe(url);
+  });
+
+  it('is not handed again once it was deleted from the library', async () => {
+    const photo = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#f2cc8f' } }).jpeg().toBuffer();
+    const { id } = await saveLocalUpload(db, photo, 'deleted.jpg');
+    setFrame({ pendingImageId: id });
+    db.update(schema.assignments).set({ nextChange: TOMORROW }).where(eq(schema.assignments.frameId, frameId)).run();
+    expect(await pull('a')).toBeDefined();
+    expect((await app.inject({ method: 'DELETE', url: `/api/images/${id}` })).statusCode).toBe(200);
+    expect(await pull('b', 48)).toBeUndefined();
+  });
+
   it('is not handed again to a Canvas that sends no pull_id, which it could not confirm', async () => {
     expect(await pull('a')).toBeDefined();
     expect(await pull('', 48)).toBeUndefined();
